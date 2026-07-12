@@ -27,8 +27,7 @@ There is no test runner configured yet.
 ## Architecture
 
 - **App Router** only — all routes live in `app/`. `app/layout.tsx` is the root layout (loads Geist fonts via `next/font/google`, sets `<html>`/`<body>` shell); `app/page.tsx` is the home route. Add routes as `app/<segment>/page.tsx`.
+- **Landing hero** — `app/page.tsx` renders `AetherHero` from `components/main/hero.tsx`, a `'use client'` WebGL2 shader hero. Its visual style was sourced from [21st.dev](https://21st.dev/). Note it self-imports the Space Grotesk font via `<style jsx global>` (separate from the `next/font` Geist setup in the layout).
 - **Tailwind CSS v4** — configured entirely in `app/globals.css` via `@import "tailwindcss"` and the `@theme inline` block. There is **no `tailwind.config`**; PostCSS wiring is in `postcss.config.mjs`. Design tokens (`--background`, `--foreground`, fonts) are CSS variables mapped to Tailwind color/font utilities; dark mode uses `prefers-color-scheme`.
 - **Path alias**: `@/*` maps to the repo root (see `tsconfig.json`).
 - TypeScript is `strict`; `next.config.ts` is currently empty.
-
-The `app/page.tsx` content is still the create-next-app starter — expect to replace it.

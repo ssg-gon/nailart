@@ -137,7 +137,7 @@ export default function Home() {
       title="클릭을 부르는 유튜브 썸네일, 1초 만에"
       subtitle="영상 주제만 입력하세요. Nail Art의 AI가 클릭률 높은 썸네일을 자동으로 디자인합니다."
       ctaLabel="무료로 시작하기"
-      ctaHref="/create"
+      ctaHref="/auth"
       secondaryCtaLabel="만든 예시 보기"
       secondaryCtaHref="/gallery"
       maxWidth={760}

@@ -1,13 +1,21 @@
 import { redirect } from "next/navigation";
-import { auth, signOut } from "@/auth";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
 import ShaderBackground from "@/components/main/shader-background";
 import { NailArtLogo } from "@/components/main/logo";
+import { SignOutButton } from "./sign-out-button";
 
 export default async function CreatePage() {
-  const session = await auth();
-  if (!session?.user) redirect("/auth");
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/auth");
 
-  const user = session.user;
+  const name =
+    (user.user_metadata?.full_name as string | undefined) ??
+    (user.user_metadata?.name as string | undefined) ??
+    null;
 
   return (
     <ShaderBackground
@@ -16,7 +24,7 @@ export default async function CreatePage() {
       ariaLabel="작업 공간 배경"
     >
       {/* Brand top-left */}
-      <a
+      <Link
         href="/"
         aria-label="Nail Art 홈으로"
         style={{
@@ -28,7 +36,7 @@ export default async function CreatePage() {
         }}
       >
         <NailArtLogo />
-      </a>
+      </Link>
 
       <div
         style={{
@@ -57,41 +65,15 @@ export default async function CreatePage() {
           }}
         >
           <h1 style={{ margin: 0, fontSize: "clamp(1.9rem, 4vw, 2.4rem)", fontWeight: 700 }}>
-            환영합니다{user.name ? `, ${user.name}` : ""} 👋
+            환영합니다{name ? `, ${name}` : ""} 👋
           </h1>
           <p style={{ margin: "10px 0 28px", opacity: 0.85, lineHeight: 1.6 }}>
             {user.email}
             <br />
-            로그인되었습니다. 여기에서 AI 썸네일 생성 기능을 붙이면 됩니다.
+            Supabase로 로그인되었습니다. 여기에 AI 썸네일 생성 기능을 붙이면 됩니다.
           </p>
 
-          <form
-            action={async () => {
-              "use server";
-              await signOut({ redirectTo: "/" });
-            }}
-          >
-            <button
-              type="submit"
-              style={{
-                width: "100%",
-                padding: "13px 18px",
-                borderRadius: 12,
-                font: "inherit",
-                fontWeight: 600,
-                color: "#fff",
-                cursor: "pointer",
-                border: "none",
-                background:
-                  "linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.06))",
-                boxShadow:
-                  "inset 0 0 0 1px rgba(255,255,255,.28), 0 10px 30px rgba(0,0,0,.25)",
-                backdropFilter: "blur(6px) saturate(120%)",
-              }}
-            >
-              로그아웃
-            </button>
-          </form>
+          <SignOutButton />
         </div>
       </div>
     </ShaderBackground>

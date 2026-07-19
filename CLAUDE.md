@@ -4,6 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+## Harness — how to work in this repo
+
+This project runs on a documented agent harness under [docs/harness/](docs/harness/README.md).
+These files are **linked, not auto-imported**, so load only what a task needs (keeps context small).
+
+- **[docs/harness/README.md](docs/harness/README.md)** — index + the working loop.
+- **[conventions.md](docs/harness/conventions.md)** — the one right way (stack, structure, components, design, git). Source of truth.
+- **[planning-workflow.md](docs/harness/planning-workflow.md)** — plan before non-trivial code.
+- **[validation-workflow.md](docs/harness/validation-workflow.md)** — the gates; a change isn't done until they pass.
+- **[session-handoff.md](docs/harness/session-handoff.md)** — persist state across sessions.
+- **templates/** — [execution-plan](docs/harness/templates/execution-plan.md), [feature](docs/harness/templates/feature.md), [session-handoff](docs/harness/templates/session-handoff.md).
+
+Non-negotiables: plan non-trivial work first · never skip validation · commit only when asked and **without** a `Co-Authored-By: Claude` trailer · update the harness when a convention changes.
+
 ## Next.js 16 — read the local docs first
 
 This repo uses **Next.js 16.2** and **React 19.2**, which have breaking changes from older versions you may know. Before writing framework code (routing, data fetching, `params`/`searchParams`, caching, config), read the relevant guide under `node_modules/next/dist/docs/` (`01-app`, `02-pages`, `03-architecture`) and honor any deprecation notices. Do not rely on training-data assumptions about Next.js APIs.
@@ -29,7 +43,8 @@ There is no test runner configured yet.
 - **App Router** only — all routes live in `app/`. `app/layout.tsx` is the root layout (loads Geist fonts via `next/font/google`, sets `<html>`/`<body>` shell); `app/page.tsx` is the home route. Add routes as `app/<segment>/page.tsx`.
 - **Shader background** — `components/main/shader-background.tsx` (`'use client'`) is the shared full-bleed WebGL2 shader + readability overlay, used by both the landing hero and the auth/create pages so they stay visually identical. It also self-imports the fonts (**Indie Flower** for Latin, **Noto Sans KR** for Korean) via `<style jsx global>`, separate from the `next/font` Geist setup in the layout. Style sourced from [21st.dev](https://21st.dev/).
 - **Landing hero** — `app/page.tsx` renders `AetherHero` (`components/main/hero.tsx`), which wraps `ShaderBackground` with the marketing copy, `NailArtLogo` brand (`components/main/logo.tsx`), and a pure-SVG thumbnail mockup. The "무료로 시작하기" CTA links to `/auth`.
-- **Auth (Google-only)** — Auth.js / next-auth v5 (`auth.ts` at repo root exports `handlers`/`auth`/`signIn`/`signOut`; route handler at `app/api/auth/[...nextauth]/route.ts`). `app/auth/page.tsx` calls client `signIn('google', { callbackUrl: '/create' })`; `app/create/page.tsx` is a server component that gates on `await auth()` and redirects to `/auth` when signed out. Requires env in `.env.local`: `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_SECRET` (generate the last with `openssl rand -base64 33`). Google console redirect URI: `http://localhost:3000/api/auth/callback/google`.
+- **Auth (Supabase, Google-only)** — Supabase Auth via `@supabase/ssr`. Clients: `lib/supabase/client.ts` (browser), `lib/supabase/server.ts` (server, async because `cookies()` is async in Next 16). Session cookies are refreshed by the root **`proxy.ts`** (Next 16 renamed `middleware` → `proxy`) using `lib/supabase/proxy.ts`. `app/auth/page.tsx` calls client `signInWithOAuth({ provider: 'google', options: { redirectTo: origin + '/auth/callback' } })`; the OAuth code is exchanged in `app/auth/callback/route.ts`; `app/create/page.tsx` gates on `supabase.auth.getUser()` server-side and redirects to `/auth`. Global login state is exposed by `components/auth/auth-context.tsx` (`<AuthProvider>` in `app/layout.tsx`, `useAuth()` hook). Env in `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable key). Google provider ID/secret are configured in the **Supabase dashboard** (not app env); Google redirect URI is `https://<ref>.supabase.co/auth/v1/callback`.
+- **Database (Supabase)** — `public.users` mirrors `auth.users` (RLS: users read/update only their own row). A `SECURITY DEFINER` trigger `on_auth_user_created` → `handle_new_user()` auto-inserts a profile row on signup; `users_set_updated_at` maintains `updated_at`. Schema changes go through the Supabase MCP (`apply_migration`); run `get_advisors` after DDL.
 - **Tailwind CSS v4** — configured entirely in `app/globals.css` via `@import "tailwindcss"` and the `@theme inline` block. There is **no `tailwind.config`**; PostCSS wiring is in `postcss.config.mjs`. Design tokens (`--background`, `--foreground`, fonts) are CSS variables mapped to Tailwind color/font utilities; dark mode uses `prefers-color-scheme`.
 - **Path alias**: `@/*` maps to the repo root (see `tsconfig.json`).
 - TypeScript is `strict`; `next.config.ts` is currently empty.

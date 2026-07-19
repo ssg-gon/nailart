@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
 import ShaderBackground from '@/components/main/shader-background';
 import { NailArtLogo } from '@/components/main/logo';
 
@@ -36,10 +37,13 @@ export default function AuthPage() {
   async function handleGoogle() {
     setNotice(null);
     setLoading(true);
-    try {
-      await signIn('google', { callbackUrl: '/create' });
-      // 성공 시 Google로 리다이렉트되므로 이 아래는 실행되지 않음
-    } catch {
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+    // 성공 시 Google로 리다이렉트되므로 이 아래는 실행되지 않음
+    if (error) {
       setLoading(false);
       setNotice('로그인을 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     }
@@ -53,7 +57,7 @@ export default function AuthPage() {
       ariaLabel="로그인 배경"
     >
       {/* Brand top-left, links back to landing */}
-      <a
+      <Link
         href="/"
         aria-label="Nail Art 홈으로"
         style={{
@@ -65,7 +69,7 @@ export default function AuthPage() {
         }}
       >
         <NailArtLogo />
-      </a>
+      </Link>
 
       {/* Centered login card */}
       <div

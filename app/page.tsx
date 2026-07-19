@@ -1,5 +1,8 @@
+"use client";
+
 import AetherHero from "@/components/main/hero";
 import { NailArtLogo } from "@/components/main/logo";
+import { useAuth } from "@/components/auth/auth-context";
 
 /**
  * Pure-SVG mockup of an AI-generated YouTube thumbnail (no icon fonts/libraries).
@@ -132,12 +135,15 @@ function ThumbnailMockup() {
 }
 
 export default function Home() {
+  const { user, loading } = useAuth();
+  const loggedIn = !loading && !!user;
+
   return (
     <AetherHero
       title="클릭을 부르는 유튜브 썸네일, 1초 만에"
       subtitle="영상 주제만 입력하세요. Nail Art의 AI가 클릭률 높은 썸네일을 자동으로 디자인합니다."
-      ctaLabel="무료로 시작하기"
-      ctaHref="/auth"
+      ctaLabel={loggedIn ? "대시보드로 이동" : "무료로 시작하기"}
+      ctaHref={loggedIn ? "/dashboard" : "/auth"}
       secondaryCtaLabel="만든 예시 보기"
       secondaryCtaHref="/gallery"
       maxWidth={760}

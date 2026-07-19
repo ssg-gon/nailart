@@ -1,10 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/components/auth/auth-context';
 import ShaderBackground from '@/components/main/shader-background';
-import { NailArtLogo } from '@/components/main/logo';
+
+// Showcase video in the left panel.
+const YOUTUBE_ID = 'cmjfW6jGe_0';
 
 /** Google "G" brand mark — pure SVG, no icon library. */
 function GoogleMark() {
@@ -33,6 +37,13 @@ function GoogleMark() {
 export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
+
+  // Already signed in? Skip the login screen.
+  useEffect(() => {
+    if (!authLoading && user) router.replace('/dashboard');
+  }, [authLoading, user, router]);
 
   async function handleGoogle() {
     setNotice(null);
@@ -53,89 +64,156 @@ export default function AuthPage() {
     <ShaderBackground
       className="na-auth"
       height="100vh"
-      overlayGradient="linear-gradient(180deg, #000000aa, #00000066 45%, #00000099)"
+      overlayGradient="linear-gradient(180deg, #00000066, #00000033 45%, #00000066)"
       ariaLabel="로그인 배경"
     >
-      {/* Brand top-left, links back to landing */}
-      <Link
-        href="/"
-        aria-label="Nail Art 홈으로"
-        style={{
-          position: 'absolute',
-          top: 'min(5vw, 32px)',
-          left: 'min(6vw, 48px)',
-          zIndex: 3,
-          textDecoration: 'none',
-        }}
-      >
-        <NailArtLogo />
-      </Link>
+      <div className="na-split">
+        {/* Left (3): dark-veiled showcase — video on top, oversized brand below */}
+        <section className="na-left">
+          <div className="na-left-veil" aria-hidden="true" />
+          <div className="na-left-content">
+            <div className="na-video">
+              <iframe
+                src={`https://www.youtube.com/embed/${YOUTUBE_ID}?rel=0&modestbranding=1`}
+                title="Nail Art 소개 영상"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            </div>
+            <Link href="/" className="na-brand-xl" aria-label="Nail Art 홈으로">
+              Nail Art
+            </Link>
+          </div>
+        </section>
 
-      {/* Centered login card */}
-      <div
-        style={{
-          height: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 'min(6vw, 48px)',
-          color: '#ffffff',
-          fontFamily:
-            "'Indie Flower', 'Noto Sans KR', ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial",
-        }}
-      >
-        <div
-          role="main"
-          style={{
-            width: '100%',
-            maxWidth: 400,
-            padding: 36,
-            borderRadius: 20,
-            textAlign: 'center',
-            background: 'rgba(255,255,255,0.10)',
-            boxShadow:
-              'inset 0 0 0 1px rgba(255,255,255,0.22), 0 24px 60px rgba(0,0,0,0.45)',
-            backdropFilter: 'blur(16px) saturate(120%)',
-            WebkitBackdropFilter: 'blur(16px) saturate(120%)',
-          }}
-        >
-          <h1
-            style={{
-              margin: 0,
-              fontSize: 'clamp(1.9rem, 4vw, 2.4rem)',
-              fontWeight: 700,
-              letterSpacing: '-0.01em',
-            }}
-          >
-            Nail Art 시작하기
-          </h1>
-          <p style={{ margin: '10px 0 28px', opacity: 0.85, lineHeight: 1.6 }}>
-            Google 계정으로 로그인하고 AI 유튜브 썸네일을 만들어 보세요.
-          </p>
-
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={loading}
-            className="na-btn na-btn--google"
-          >
-            <GoogleMark />
-            <span>{loading ? '연결 중…' : 'Google로 계속하기'}</span>
-          </button>
-
-          {notice ? (
-            <p role="status" className="na-msg">
-              {notice}
+        {/* Right (2): the login card */}
+        <section className="na-right">
+          <div className="na-card" role="main">
+            <h1 className="na-title">Nail Art 시작하기</h1>
+            <p className="na-sub">
+              Google 계정으로 로그인하고 AI 유튜브 썸네일을 만들어 보세요.
             </p>
-          ) : null}
 
-          <p style={{ margin: '24px 0 0', fontSize: '0.85rem', opacity: 0.7, lineHeight: 1.6 }}>
-            계속 진행하면 서비스 약관 및 개인정보 처리방침에 동의하는 것으로 간주됩니다.
-          </p>
-        </div>
+            <button
+              type="button"
+              onClick={handleGoogle}
+              disabled={loading}
+              className="na-btn na-btn--google"
+            >
+              <GoogleMark />
+              <span>{loading ? '연결 중…' : 'Google로 계속하기'}</span>
+            </button>
+
+            {notice ? (
+              <p role="status" className="na-msg">
+                {notice}
+              </p>
+            ) : null}
+
+            <p className="na-terms">
+              계속 진행하면 서비스 약관 및 개인정보 처리방침에 동의하는 것으로 간주됩니다.
+            </p>
+          </div>
+        </section>
       </div>
 
       <style jsx>{`
+        .na-split {
+          height: 100%;
+          display: grid;
+          grid-template-columns: 3fr 2fr;
+          color: #fff;
+          font-family: 'Indie Flower', 'Noto Sans KR', ui-sans-serif, system-ui,
+            -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial;
+        }
+
+        /* ── Left showcase ── */
+        .na-left {
+          position: relative;
+          overflow: hidden;
+        }
+        .na-left-veil {
+          position: absolute;
+          inset: 0;
+          background: rgba(0, 0, 0, 0.45);
+        }
+        .na-left-content {
+          position: relative;
+          z-index: 1;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 32px;
+          padding: clamp(28px, 4vw, 64px);
+        }
+        .na-video {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          border-radius: 16px;
+          overflow: hidden;
+          background: rgba(0, 0, 0, 0.5);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+            0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .na-video :global(iframe) {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          border: 0;
+          display: block;
+        }
+        .na-brand-xl {
+          display: block;
+          color: #fff;
+          text-decoration: none;
+          font-weight: 700;
+          font-size: clamp(3.5rem, 9vw, 8rem);
+          line-height: 0.95;
+          letter-spacing: -0.01em;
+          text-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
+        }
+
+        /* ── Right login card ── */
+        .na-right {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: clamp(24px, 4vw, 48px);
+        }
+        .na-card {
+          width: 100%;
+          max-width: 400px;
+          padding: 36px;
+          border-radius: 20px;
+          text-align: center;
+          background: rgba(255, 255, 255, 0.1);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+            0 24px 60px rgba(0, 0, 0, 0.45);
+          backdrop-filter: blur(16px) saturate(120%);
+          -webkit-backdrop-filter: blur(16px) saturate(120%);
+        }
+        .na-title {
+          margin: 0;
+          font-size: clamp(1.9rem, 4vw, 2.4rem);
+          font-weight: 700;
+          letter-spacing: -0.01em;
+        }
+        .na-sub {
+          margin: 10px 0 28px;
+          opacity: 0.85;
+          line-height: 1.6;
+        }
+        .na-terms {
+          margin: 24px 0 0;
+          font-size: 0.85rem;
+          opacity: 0.7;
+          line-height: 1.6;
+        }
+
+        /* ── Buttons / messages ── */
         .na-btn {
           width: 100%;
           display: inline-flex;
@@ -175,6 +253,16 @@ export default function AuthPage() {
           color: #ffe9c7;
           background: rgba(249, 115, 22, 0.16);
           border: 1px solid rgba(251, 146, 60, 0.4);
+        }
+
+        /* ── Responsive: collapse to the card on small screens ── */
+        @media (max-width: 860px) {
+          .na-split {
+            grid-template-columns: 1fr;
+          }
+          .na-left {
+            display: none;
+          }
         }
       `}</style>
     </ShaderBackground>

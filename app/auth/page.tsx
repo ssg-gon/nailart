@@ -72,17 +72,37 @@ export default function AuthPage() {
         <section className="na-left">
           <div className="na-left-veil" aria-hidden="true" />
           <div className="na-left-content">
-            <div className="na-video">
-              <iframe
-                src={`https://www.youtube.com/embed/${YOUTUBE_ID}?rel=0&modestbranding=1`}
-                title="Nail Art 소개 영상"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-              />
+            <div className="na-showcase">
+              <div className="na-video">
+                <iframe
+                  src={`https://www.youtube.com/embed/${YOUTUBE_ID}?rel=0&modestbranding=1`}
+                  title="Nail Art 소개 영상"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                />
+              </div>
+              <Link href="/" className="na-brand" aria-label="Nail Art 홈으로">
+                <svg
+                  className="na-brand-svg"
+                  viewBox="0 0 300 64"
+                  role="img"
+                  aria-label="Nail Art"
+                >
+                  <text
+                    x="0"
+                    y="50"
+                    textLength="300"
+                    lengthAdjust="spacingAndGlyphs"
+                    fontFamily="'Indie Flower', 'Noto Sans KR', cursive"
+                    fontWeight="700"
+                    fontSize="56"
+                    fill="#ffffff"
+                  >
+                    Nail Art
+                  </text>
+                </svg>
+              </Link>
             </div>
-            <Link href="/" className="na-brand-xl" aria-label="Nail Art 홈으로">
-              Nail Art
-            </Link>
           </div>
         </section>
 
@@ -143,9 +163,16 @@ export default function AuthPage() {
           height: 100%;
           display: flex;
           flex-direction: column;
-          justify-content: space-between;
-          gap: 32px;
+          justify-content: center;
+          align-items: center;
           padding: clamp(28px, 4vw, 64px);
+        }
+        /* Half-width group: video on top, brand below at the same width */
+        .na-showcase {
+          width: 50%;
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
         }
         .na-video {
           position: relative;
@@ -165,15 +192,17 @@ export default function AuthPage() {
           border: 0;
           display: block;
         }
-        .na-brand-xl {
+        /* Brand text sized to exactly the video width (SVG fills the group) */
+        .na-brand {
           display: block;
-          color: #fff;
+          width: 100%;
           text-decoration: none;
-          font-weight: 700;
-          font-size: clamp(3.5rem, 9vw, 8rem);
-          line-height: 0.95;
-          letter-spacing: -0.01em;
-          text-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
+        }
+        .na-brand-svg {
+          display: block;
+          width: 100%;
+          height: auto;
+          filter: drop-shadow(0 8px 40px rgba(0, 0, 0, 0.55));
         }
 
         /* ── Right login card ── */

@@ -3,12 +3,19 @@
 import { useEffect, useState } from "react";
 import { PromptBox } from "./prompt-box";
 
+type Provider = "claude" | "antigravity";
+
 type GenerateResult = {
   job_id: string;
+  provider?: Provider;
   png_url?: string;
-  svg_url?: string;
   thumb_url?: string;
   elapsed_ms?: number;
+};
+
+const PROVIDER_LABELS: Record<Provider, string> = {
+  claude: "Claude · SVG",
+  antigravity: "Antigravity · PNG",
 };
 
 /** Center of the dashboard: a heading, the PromptBox, and the generated result. */
@@ -17,6 +24,7 @@ export function PromptArea() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [provider, setProvider] = useState<Provider>("claude");
 
   useEffect(() => {
     if (!loading) return;
@@ -33,7 +41,7 @@ export function PromptArea() {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt, provider }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -51,6 +59,22 @@ export function PromptArea() {
     <div className="pa">
       <h1 className="pa-title">어떤 썸네일을 만들까요?</h1>
       <p className="pa-sub">영상 주제나 분위기를 자유롭게 적어보세요.</p>
+
+      <div className="pa-provider" role="group" aria-label="생성 엔진 선택">
+        <span className="pa-provider-label">생성 엔진</span>
+        {(Object.keys(PROVIDER_LABELS) as Provider[]).map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={`pa-provider-btn${provider === p ? " active" : ""}`}
+            aria-pressed={provider === p}
+            onClick={() => setProvider(p)}
+            disabled={loading}
+          >
+            {PROVIDER_LABELS[p]}
+          </button>
+        ))}
+      </div>
 
       <PromptBox className="pa-box" onSend={handleSend} busy={loading} />
 
@@ -75,10 +99,8 @@ export function PromptArea() {
             <a href={result.png_url} target="_blank" rel="noopener noreferrer">
               PNG 열기
             </a>
-            {result.svg_url ? (
-              <a href={result.svg_url} target="_blank" rel="noopener noreferrer">
-                SVG 열기
-              </a>
+            {result.provider ? (
+              <span className="pa-elapsed">{PROVIDER_LABELS[result.provider]}</span>
             ) : null}
             {typeof result.elapsed_ms === "number" ? (
               <span className="pa-elapsed">
@@ -106,6 +128,44 @@ export function PromptArea() {
           margin: 12px 0 28px;
           color: rgba(255, 255, 255, 0.55);
           font-size: 1.05rem;
+        }
+        .pa-provider {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          margin: 0 0 16px;
+          padding: 6px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .pa-provider-label {
+          font-size: 0.82rem;
+          color: rgba(255, 255, 255, 0.45);
+          padding: 0 6px 0 10px;
+        }
+        .pa-provider-btn {
+          font: inherit;
+          font-size: 0.88rem;
+          font-weight: 600;
+          color: rgba(255, 255, 255, 0.7);
+          background: transparent;
+          border: none;
+          cursor: pointer;
+          padding: 7px 14px;
+          border-radius: 999px;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+        .pa-provider-btn:hover:not(:disabled) {
+          color: #fff;
+        }
+        .pa-provider-btn.active {
+          color: #fff;
+          background: linear-gradient(135deg, #f97316, #db2777, #7c3aed);
+        }
+        .pa-provider-btn:disabled {
+          cursor: default;
+          opacity: 0.6;
         }
         .pa :global(.pa-box) {
           text-align: left;

@@ -2,43 +2,20 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { imagegenConfig } from "./config";
-import { SvgCache } from "./cache";
-import { ClaudeCliGenerator } from "./generator";
-import { SvgHarness } from "./harness";
+import { AssetCache } from "./cache";
 import { JobStore } from "./jobs";
-import { renderRaster } from "./renderer";
+import { getProvider } from "./providers";
+import { thumbnailFromRaster } from "./renderer";
 import { SupabaseStorage } from "./storage";
 import type { GenerateRequest, GenerateResult } from "./types";
 
-const HEX = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g;
-
-function palette(svg: string, limit = 8): string[] {
-  const seen: string[] = [];
-  for (const match of svg.match(HEX) ?? []) {
-    const c = match.toLowerCase();
-    if (!seen.includes(c)) seen.push(c);
-    if (seen.length >= limit) break;
-  }
-  return seen;
-}
-
-// Shared singletons (stateless aside from fs dirs).
 const jobs = new JobStore(imagegenConfig.jobsDir);
-const cache = new SvgCache(imagegenConfig.cacheDir);
-const harness = new SvgHarness(
-  new ClaudeCliGenerator(
-    imagegenConfig.claudeBin,
-    imagegenConfig.claudeModel,
-    imagegenConfig.claudeExtraArgs,
-    imagegenConfig.claudeTimeoutMs,
-  ),
-  imagegenConfig.maxAttempts,
-);
+const cache = new AssetCache(imagegenConfig.cacheDir);
 
 /**
  * Full generation pipeline as a job directory:
- *   input.json → prompt.md → Claude → out.svg → validate → sharp
- *   → render.<fmt> + thumb.png → metadata.json → Supabase upload + DB row.
+ *   input.json → provider (Claude→SVG→raster | Antigravity→PNG) → out image
+ *   → thumbnail → metadata.json → Supabase upload + DB row + elapsed_ms.
  */
 export async function generateThumbnail(
   client: SupabaseClient,
@@ -50,59 +27,48 @@ export async function generateThumbnail(
   const job = jobs.new(jobId);
   job.writeJson("input.json", req);
   job.appendLog(
-    `job created — "${req.prompt.slice(0, 60)}" ${req.width}x${req.height} ${req.format}`,
+    `job created — provider=${req.provider} "${req.prompt.slice(0, 60)}" ${req.width}x${req.height} ${req.format}`,
   );
 
-  // 1) SVG (cache → harness → out.svg + validation + retry)
-  const cacheKey = SvgCache.key(
+  // 1) Main raster (cache → provider)
+  const cacheKey = AssetCache.key(
+    req.provider,
     req.prompt,
     req.width,
     req.height,
+    req.format,
     req.style,
     req.background,
   );
-  let svg = cache.get(cacheKey);
-  if (svg) {
-    job.writeText("out.svg", svg);
+  let imageBytes = cache.get(cacheKey);
+  if (imageBytes) {
+    job.writeBytes(`render.${req.format}`, imageBytes);
     job.appendLog(`cache hit (+${Date.now() - started}ms)`);
   } else {
-    job.appendLog("generating svg via claude…");
-    const result = await harness.generateSvg(job, req);
-    svg = result.svg;
-    job.writeText("out.svg", svg);
-    cache.put(cacheKey, svg);
-    job.appendLog(
-      `svg ready in ${result.attempts} attempt(s) (+${Date.now() - started}ms)`,
-    );
+    const provider = getProvider(req.provider);
+    const result = await provider.generate(job, req);
+    imageBytes = result.imageBytes;
+    cache.put(cacheKey, imageBytes);
+    job.appendLog(`image ready (+${Date.now() - started}ms)`);
   }
 
-  // 2) Raster + thumbnail (sharp)
-  const imageBytes = await renderRaster(svg, req.width, req.height, req.format);
-  job.writeBytes(`render.${req.format}`, imageBytes);
-  const thumbBytes = await renderRaster(
-    svg,
-    imagegenConfig.thumbSize,
-    imagegenConfig.thumbSize,
-    "png",
-  );
+  // 2) Thumbnail (cheap raster resize for either provider)
+  const thumbBytes = await thumbnailFromRaster(imageBytes, imagegenConfig.thumbSize);
   job.writeBytes("thumb.png", thumbBytes);
-  job.appendLog(
-    `render + thumbnail done (${imageBytes.length}B, +${Date.now() - started}ms)`,
-  );
+  job.appendLog(`thumbnail done (${imageBytes.length}B, +${Date.now() - started}ms)`);
 
   // 3) Metadata
-  const metadata = {
+  job.writeJson("metadata.json", {
     prompt: req.prompt,
+    provider: req.provider,
     style: req.style ?? null,
     background: req.background,
     width: req.width,
     height: req.height,
     format: req.format,
-    colors: palette(svg),
-  };
-  job.writeJson("metadata.json", metadata);
+  });
 
-  // 4) Upload to Supabase + DB row (RLS via the user-scoped client)
+  // 4) Upload + DB row (RLS via the user-scoped client)
   const storage = new SupabaseStorage(client);
   const urls = await storage.store({
     userId,
@@ -120,7 +86,7 @@ export async function generateThumbnail(
   return {
     job_id: jobId,
     status: "completed",
-    svg_url: urls.svg_url,
+    provider: req.provider,
     png_url: urls.png_url,
     thumb_url: urls.thumb_url,
     elapsed_ms: elapsedMs,

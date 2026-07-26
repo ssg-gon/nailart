@@ -5,6 +5,9 @@ export const imagegenConfig = {
   bucket: process.env.THUMBNAILS_BUCKET ?? "thumbnails",
   signedUrlTtl: Number(process.env.SIGNED_URL_TTL ?? 3600),
 
+  // Which provider to use when the request doesn't specify one.
+  defaultProvider: process.env.IMAGE_PROVIDER ?? "claude",
+
   // Claude CLI — writes out.svg into the job dir (file output, not stdout).
   claudeBin: process.env.CLAUDE_CLI_BIN ?? "claude",
   claudeModel: process.env.CLAUDE_MODEL ?? "",
@@ -17,7 +20,15 @@ export const imagegenConfig = {
   )
     .split(/\s+/)
     .filter(Boolean),
-  claudeTimeoutMs: Number(process.env.CLAUDE_TIMEOUT_MS ?? 180_000),
+  claudeTimeoutMs: Number(process.env.CLAUDE_TIMEOUT_MS ?? 300_000),
+
+  // Antigravity CLI (`agy`) — writes out.png directly, so the SVG renderer is skipped.
+  agyBin: process.env.AGY_CLI_BIN ?? "agy",
+  agyModel: process.env.AGY_MODEL ?? "",
+  agyExtraArgs: (process.env.AGY_EXTRA_ARGS ?? "--dangerously-skip-permissions")
+    .split(/\s+/)
+    .filter(Boolean),
+  agyTimeoutMs: Number(process.env.AGY_TIMEOUT_MS ?? 300_000),
 
   maxAttempts: Number(process.env.SVG_MAX_ATTEMPTS ?? 3),
   thumbSize: Number(process.env.THUMB_SIZE ?? 256),

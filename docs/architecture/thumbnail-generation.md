@@ -1,105 +1,109 @@
 # Thumbnail Generation Architecture
 
-AI thumbnail generation, **integrated into the Next.js app** (TypeScript). Claude
-produces an **SVG** (the intermediate representation); the server rasterizes it to
-PNG/WebP with **sharp** and stores it in Supabase. Ported from an earlier standalone
-Python/FastAPI + CairoSVG service (removed; see git `92ccbd2`).
+AI thumbnail generation, **integrated into the Next.js app** (TypeScript). Two
+interchangeable **providers** produce the image; the user picks one per request:
 
-## Why integrated (vs a separate service)
+| Provider | CLI | Model output | Renderer |
+|---|---|---|---|
+| **Claude** | `claude` | **SVG** (`out.svg`) | rasterized to PNG/WebP with **sharp** |
+| **Antigravity** | `agy` | **PNG** (`out.png`) directly | **skipped** (already raster) |
 
-- **`sharp` is already a dependency** → SVG→PNG/WebP with no system Cairo libs.
-- **`@supabase/supabase-js` already used** → uploads/DB with the request's
-  **user-scoped** client, so RLS enforces ownership — **no service-role key**.
-- One language, one deploy, and no proxy hop: `/api/generate` runs the whole pipeline.
+Both sit behind one `ImageProvider` interface, so the pipeline, storage, and API
+don't change when you switch providers.
 
 ## Flow
 
 ```
-PromptBox (client)
-      │  POST /api/generate  { prompt, width?, height?, format?, style?, background? }
+PromptBox (client)  — 생성 엔진: [Claude · SVG] [Antigravity · PNG]
+      │  POST /api/generate  { prompt, provider, width?, height?, format?, style?, background? }
       ▼
 app/api/generate/route.ts        (Node runtime)
       │  await supabase.auth.getUser()   → 401 if signed out
       ▼
 lib/imagegen/pipeline.ts  generateThumbnail(client, userId, req)
       │
-      ├─ JobStore.new()  →  .jobs/job-<id>/
-      │     input.json
+      ├─ JobStore.new()  →  .jobs/job-<id>/ (input.json)
       │
-      ├─ SvgCache (SHA256 of prompt+params) ── hit ─────────────┐
-      │     miss                                                 │
-      ├─ SvgHarness ─ template (Output Contract) → prompt.md     │
-      │     └─ ClaudeCliGenerator: `claude -p` in job dir        │
-      │           writes out.svg (Write tool, no stdout parsing) │
-      │     └─ extract + validate → retry (≤ SVG_MAX_ATTEMPTS)   │
-      │                                                          │
-      ├─ out.svg  ◄──────────────────────────────────────────────┘
-      ├─ sharp → render.<fmt>  +  thumb.png
-      ├─ metadata.json (style, background, palette)
+      ├─ AssetCache (SHA256 of provider+prompt+params) ── hit ────────────┐
+      │     miss                                                           │
+      ├─ getProvider(req.provider)                                         │
+      │     ├─ ClaudeProvider:  harness → prompt.md → `claude -p` writes   │
+      │     │     out.svg → validate + retry → sharp render → PNG/WebP     │
+      │     └─ AntigravityProvider: prompt.md → `agy -p` writes out.png    │
+      │           → used as-is (renderer skipped)                          │
+      │                                                                    │
+      ├─ imageBytes ◄──────────────────────────────────────────────────────┘
+      ├─ thumbnailFromRaster (sharp resize → thumb.png)
+      ├─ metadata.json (provider, prompt, dims)
       └─ SupabaseStorage.store()
-            upload svg + raster + thumb → bucket `thumbnails/<userId>/<id>.*`
-            insert public.thumbnails row
-            return signed URLs
+            upload raster + thumb → bucket `thumbnails/<userId>/<id>.*`
+            insert public.thumbnails row → setElapsed(elapsed_ms)
       ▼
-{ job_id, status, svg_url, png_url, thumb_url, elapsed_ms }
+{ job_id, status, provider, png_url, thumb_url, elapsed_ms }
 ```
 
 ## Module map (`lib/imagegen/`)
 
 | File | Responsibility |
 |---|---|
-| `pipeline.ts` | Orchestrates one job end-to-end. |
-| `jobs.ts` | `JobDirectory` / `JobStore` — the per-generation folder. |
-| `harness.ts` | Output Contract + validation + **retry** around the generator. |
-| `prompt.ts` | Inlined prompt template + `{{var}}` renderer. |
-| `generator.ts` | `VectorGenerator` interface + `ClaudeCliGenerator` (child_process, file output). |
-| `validator.ts` | `extractSvg` + `validateSvg` (rejects script/foreignObject/iframe/event handlers/external URLs; requires `viewBox`). |
-| `renderer.ts` | `renderRaster` — **sharp** SVG→PNG/WebP (swap for `@resvg/resvg-js` later). |
-| `cache.ts` | `SvgCache` — SHA256(prompt+params) → svg on disk. |
-| `storage.ts` | `SupabaseStorage` — bucket upload + `thumbnails` row + signed URLs. |
-| `config.ts` | Env-driven settings. |
-| `types.ts` | `GenerateRequest` / `GenerateResult`. |
+| `pipeline.ts` | Orchestrates one job; provider-agnostic. |
+| `providers/base.ts` | `ImageProvider` interface (returns raster `imageBytes`). |
+| `providers/claude.ts` | Claude → SVG (harness) → sharp raster. |
+| `providers/antigravity.ts` | `agy` → `out.png` directly (renderer skipped). |
+| `providers/index.ts` | `getProvider(name)`. |
+| `cli.ts` | Shared `runAgentCli` — spawns `claude`/`agy` `-p`, streams output. |
+| `generator.ts` | `ClaudeCliGenerator` (writes out.svg; stdout fallback). |
+| `harness.ts` | Output Contract + validation + **retry** (SVG path only). |
+| `prompt.ts` | Inlined SVG prompt template + `{{var}}` renderer. |
+| `validator.ts` | `extractSvg` + `validateSvg` (safety + `viewBox`). |
+| `renderer.ts` | `renderRaster` (SVG→raster), `thumbnailFromRaster`, `convertRaster` — all **sharp**. |
+| `cache.ts` | `AssetCache` — SHA256(provider+prompt+params) → raster bytes on disk. |
+| `storage.ts` | `SupabaseStorage` — raster + thumb upload, `thumbnails` row, `elapsed_ms`. |
+| `config.ts` | Env-driven settings (per-provider CLI bin/model/args/timeout). |
+| `types.ts` | `Provider`, `GenerateRequest`, `GenerateResult`. |
 
 ## Job directory
 
-Each generation is a replayable unit — zip one folder to reproduce input, prompt,
-SVG, rasters and log:
-
 ```
 .jobs/job-<id>/
-    input.json      the request
-    prompt.md       exact prompt handed to Claude
-    out.svg         Claude's output file (the IR)
-    render.<fmt>    sharp raster
-    thumb.png       256px preview
-    metadata.json   style / background / palette
-    log.txt         worker log
+    input.json               the request (incl. provider)
+    prompt.md                exact prompt handed to the CLI
+    out.svg | out.png        the model's output file (the IR)
+    claude.*.log | agy.*.log  raw CLI stdout/stderr
+    render.<fmt>             final raster
+    thumb.png               preview
+    metadata.json           provider / prompt / dims
+    log.txt                 worker log (mirrored to the server console)
 ```
 
 ## Design principles
 
-1. **Claude generates SVG only.** All post-processing (raster, thumb, metadata,
-   upload) is the worker's job.
-2. **File-based interface** — Claude writes `out.svg`; the worker never parses stdout.
-3. **SVG is the standard IR** — one source, many outputs (PNG/WebP/…).
-4. **LLM and renderer are swappable** behind `VectorGenerator` / `renderRaster`
-   (Claude → Gemini/OpenAI, sharp → resvg) without touching the API.
+1. **The model only generates the asset** (SVG or PNG); the worker does thumbnail,
+   metadata and upload.
+2. **File-based interface** — the CLI writes `out.svg`/`out.png`; no stdout parsing.
+3. **Providers are swappable** behind `ImageProvider`. Claude adds a render step;
+   Antigravity skips it because `agy` already emits raster.
+4. **SVG is the IR for the Claude path** — one source, many outputs.
 5. **Every run is a job directory** — inspectable and replayable in isolation.
 
 ## Config (env, all optional)
 
-`CLAUDE_CLI_BIN` (`claude`), `CLAUDE_MODEL`, `CLAUDE_EXTRA_ARGS`
-(`--permission-mode acceptEdits --allowedTools Write`), `CLAUDE_TIMEOUT_MS`,
-`SVG_MAX_ATTEMPTS` (3), `THUMB_SIZE` (256), `THUMBNAILS_BUCKET` (`thumbnails`),
-`SIGNED_URL_TTL` (3600), `JOBS_DIR` (`.jobs`), `CACHE_DIR` (`.cache/svg`).
+- Selection: `IMAGE_PROVIDER` (default `claude`).
+- Claude: `CLAUDE_CLI_BIN`, `CLAUDE_MODEL`, `CLAUDE_EXTRA_ARGS`
+  (`--dangerously-skip-permissions --strict-mcp-config`), `CLAUDE_TIMEOUT_MS`, `SVG_MAX_ATTEMPTS`.
+- Antigravity: `AGY_CLI_BIN` (`agy`), `AGY_MODEL`, `AGY_EXTRA_ARGS`
+  (`--dangerously-skip-permissions`), `AGY_TIMEOUT_MS`.
+- Shared: `THUMB_SIZE`, `THUMBNAILS_BUCKET`, `SIGNED_URL_TTL`, `JOBS_DIR`, `CACHE_DIR`.
 
-## Requirements & deployment
+## Requirements & notes
 
-- The **`claude` CLI** must be installed and authenticated on the host (the Node
-  process spawns it). `sharp` is bundled (`serverExternalPackages: ["sharp"]`).
-- **Writable filesystem** for the job dir (`.jobs`) — Claude writes `out.svg` there.
-  Fine on a **Node server / container**. On read-only serverless FS, point
-  `JOBS_DIR`/`CACHE_DIR` at `/tmp`.
+- The chosen CLI (`claude` and/or `agy`) must be installed and authenticated on the
+  host (the Node process spawns it). `--strict-mcp-config` on `claude` avoids a
+  headless startup hang from loading remote MCP servers.
+- **Antigravity image output depends on `agy`'s model supporting raster images.**
+  `agy`'s listed models are text/agent models — if it can't emit a PNG, the provider
+  errors with "agy did not produce out.png". Tune `AGY_MODEL`/`AGY_EXTRA_ARGS` accordingly.
+- `sharp` is bundled (`serverExternalPackages`). Needs a writable `JOBS_DIR`
+  (Claude/agy write their output file there). Point it at `/tmp` on read-only FS.
 - Generation takes tens of seconds → `runtime = "nodejs"`, `maxDuration = 300`.
-  For scale, extract the pipeline into a queue + worker (interfaces already isolate it).
 ```

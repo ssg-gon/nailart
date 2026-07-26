@@ -4,7 +4,7 @@ import { generateThumbnail } from "@/lib/imagegen/pipeline";
 import { SvgValidationError } from "@/lib/imagegen/validator";
 import { GeneratorError } from "@/lib/imagegen/generator";
 import { RenderError } from "@/lib/imagegen/renderer";
-import type { GenerateRequest, ImageFormat } from "@/lib/imagegen/types";
+import type { GenerateRequest, ImageFormat, Provider } from "@/lib/imagegen/types";
 
 // Needs Node (child_process, fs, sharp); generation can be slow.
 export const runtime = "nodejs";
@@ -44,6 +44,9 @@ export async function POST(request: Request) {
       ? (body.format as ImageFormat)
       : "png";
 
+  const provider: Provider =
+    body.provider === "antigravity" ? "antigravity" : "claude";
+
   const req: GenerateRequest = {
     prompt,
     width: clampInt(body.width, 1024, 16, 4096),
@@ -51,6 +54,7 @@ export async function POST(request: Request) {
     format,
     style: typeof body.style === "string" ? body.style : undefined,
     background: typeof body.background === "string" ? body.background : "transparent",
+    provider,
   };
 
   console.log(

@@ -36,3 +36,30 @@ export async function renderRaster(
     throw new RenderError(`SVG render failed: ${(err as Error).message}`);
   }
 }
+
+/** Make a square PNG thumbnail from any raster (used for both providers). */
+export async function thumbnailFromRaster(
+  imageBytes: Buffer,
+  size: number,
+): Promise<Buffer> {
+  try {
+    return await sharp(imageBytes)
+      .resize(size, size, { fit: "cover" })
+      .png()
+      .toBuffer();
+  } catch (err) {
+    throw new RenderError(`Thumbnail failed: ${(err as Error).message}`);
+  }
+}
+
+/** Convert a raster buffer to another format (used only when agy output ≠ requested fmt). */
+export async function convertRaster(
+  imageBytes: Buffer,
+  fmt: ImageFormat,
+): Promise<Buffer> {
+  try {
+    return await sharp(imageBytes).toFormat(fmt).toBuffer();
+  } catch (err) {
+    throw new RenderError(`Convert failed: ${(err as Error).message}`);
+  }
+}

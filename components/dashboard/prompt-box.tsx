@@ -177,10 +177,12 @@ const toolsList = [
 type PromptBoxProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
   /** Fires with the current text when the send button is pressed. */
   onSend?: (value: string) => void;
+  /** Disables send while a generation is in flight. */
+  busy?: boolean;
 };
 
 export const PromptBox = React.forwardRef<HTMLTextAreaElement, PromptBoxProps>(
-  ({ className, onSend, ...props }, ref) => {
+  ({ className, onSend, busy, ...props }, ref) => {
     const internalTextareaRef = React.useRef<HTMLTextAreaElement>(null);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
     const [value, setValue] = React.useState("");
@@ -359,9 +361,9 @@ export const PromptBox = React.forwardRef<HTMLTextAreaElement, PromptBoxProps>(
                     <button
                       type="button"
                       onClick={() => {
-                        if (hasValue) onSend?.(value);
+                        if (hasValue && !busy) onSend?.(value);
                       }}
-                      disabled={!hasValue}
+                      disabled={!hasValue || busy}
                       className="flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none bg-white text-black hover:bg-white/80 disabled:bg-[#515151]"
                     >
                       <SendIcon className="h-6 w-6" />

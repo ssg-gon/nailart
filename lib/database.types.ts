@@ -17,6 +17,7 @@ export type Database = {
       thumbnails: {
         Row: {
           created_at: string
+          elapsed_ms: number | null
           id: string
           prompt: string | null
           storage_path: string | null
@@ -25,6 +26,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          elapsed_ms?: number | null
           id?: string
           prompt?: string | null
           storage_path?: string | null
@@ -33,6 +35,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          elapsed_ms?: number | null
           id?: string
           prompt?: string | null
           storage_path?: string | null

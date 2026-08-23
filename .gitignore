@@ -36,6 +36,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# image-generation runtime artifacts (job dirs + svg cache)
+/.jobs/
+/.cache/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
